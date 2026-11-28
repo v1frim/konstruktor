@@ -842,6 +842,18 @@ function smallestFit(ids,tries){
   }
   return null;
 }
+// Без коробки: віртуальна «площа» без накладання (режим 0 — усе на дні, нічого одне на одне)
+const _nbCache=new Map();
+function noBoxBox(ids){
+  const key=ids.slice().sort().join(','); if(_nbCache.has(key)) return _nbCache.get(key);
+  const area=ids.reduce((s,i)=>{const it=byId(i); return s+it.l*it.w;},0);
+  let res=null;
+  for(let w=Math.max(9,Math.ceil(Math.sqrt(area*1.12))); w<=90; w++){
+    const vb={id:'nb'+w, name:'', w, d:Math.max(9,Math.round(w*0.78)), h:40, max:99, price:0, virt:true};
+    if(packMode(vb,ids,40,0).fits){ res=vb; break; }
+  }
+  _nbCache.set(key,res); return res;
+}
 function why(box, ids){ // пояснення, чому не влазить
   const thick=ids.map(byId).filter(it=>{const ts=(it.shapes||[it]).map(s=>s.t);return Math.min(...ts)>box.h+EPS;});
   if(thick.length) return `${thick.map(i=>'«'+i.name+'»').join(', ')} — товщина ${thick.map(i=>cm(i.t)).join(', ')} см, а висота коробки ${box.h} см`;
@@ -942,11 +954,11 @@ function imgTransform(it,o,px){
 }
 /* ================= СЦЕНА ================= */
 function renderStage(){
-  const box=curBox();
+  let box=curBox(); if(state.noBox&&state.items.length){ const vb=noBoxBox(state.items); if(vb) box=vb; }
   const st=$('#stage'); st.innerHTML='';
   const ov=$('#overflow'); ov.style.display='none';
-  if(!box.max || state.noBox){
-    const f=document.createElement('div'); f.className='flatlay'+(state.noBox?' nobox':'');
+  if(!box.max){
+    const f=document.createElement('div'); f.className='flatlay';
     if(!state.items.length) f.innerHTML='<div class="empty-msg">Додай товари з магазину</div>';
     state.items.forEach(id=>{const it=byId(id); const d=document.createElement('div'); d.className='it flatit';
       d.innerHTML=`<img src="${it.img}" alt=""><span class="tag">${esc(it.name)} · <i>${it.price==null?'—':fmt(it.price)+' грн'}</i></span><span class="x">✕</span>`;
@@ -954,9 +966,9 @@ function renderStage(){
     st.appendChild(f);
     return;
   }
-  const res=pack(box,state.items);
+  const res=box.virt?packMode(box,state.items,40,0):pack(box,state.items);
   const b=document.createElement('div'); b.className='box'+(state.noBox?' nobox':'');
-  b.style.width=Math.max(42, box.w/22*100)+'%';
+  b.style.width=(box.virt?100:Math.min(100,Math.max(42, box.w/22*100)))+'%';
   const t=document.createElement('div'); t.className='tissue'; t.style.aspectRatio=box.w+'/'+box.d;
   if(!state.items.length){const m=document.createElement('div');m.className='empty-msg';m.textContent='Порожня коробка — додай товари';t.appendChild(m);}
   b.appendChild(t); st.appendChild(b);
@@ -1563,22 +1575,14 @@ applyPlate();
 
 /* ===== Картинка набору (для Direct) ===== */
 async function setImage(){
-  const k=calc(), box=curBox(); const W=1080, H=1350, cv=document.createElement('canvas'); cv.width=W; cv.height=H; const g=cv.getContext('2d');
+  const k=calc(); let box=curBox(); if(state.noBox&&state.items.length){ const vb=noBoxBox(state.items); if(vb) box=vb; } const W=1080, H=1350, cv=document.createElement('canvas'); cv.width=W; cv.height=H; const g=cv.getContext('2d');
   const bgG=g.createLinearGradient(0,0,0,H); bgG.addColorStop(0,'#1d1012'); bgG.addColorStop(1,'#0d0d0f'); g.fillStyle=bgG; g.fillRect(0,0,W,H);
   g.fillStyle='#fff'; g.font='700 46px Unbounded, Manrope, sans-serif'; g.textAlign='left'; g.fillText('AUTOPODUSHKY',60,95);
   g.fillStyle='#b9b2a6'; g.font='500 28px Manrope, sans-serif'; g.fillText(k.multi?`Мій подарунковий набір ${state.cur+1}`:'Мій подарунковий набір',60,140);
   // коробка
   const area={x:60,y:180,w:W-120,h:620};
-  if(state.noBox && state.items.length){
-    const n=state.items.length, cols=Math.min(4,Math.ceil(Math.sqrt(n))), rows=Math.ceil(n/cols), cell=Math.min(area.w/cols, area.h/rows);
-    const ox=area.x+(area.w-cell*cols)/2, oy=area.y+(area.h-cell*rows)/2;
-    for(let i=0;i<n;i++){ const it=byId(state.items[i]), img=await loadImg(it.img); if(!img) continue;
-      const r=Math.floor(i/cols), c=i%cols, inRow=Math.min(cols, n-r*cols), rx=ox+(cell*cols-cell*inRow)/2;
-      const pad=cell*0.06, mw=cell-2*pad, sc=Math.min(mw/img.width, mw/img.height), w=img.width*sc, h=img.height*sc;
-      g.save(); g.shadowColor='rgba(0,0,0,.55)'; g.shadowBlur=18; g.shadowOffsetY=8; g.drawImage(img, rx+c*cell+(cell-w)/2, oy+r*cell+(cell-h)/2, w, h); g.restore(); }
-    g.fillStyle='#c9b9a8'; g.font='600 24px Manrope, sans-serif'; g.textAlign='center'; g.fillText('Без подарункової коробки',W/2,area.y+area.h+30);
-  } else if(box.max && state.items.length){
-    const res=pack(box,state.items); const mx=Math.max(0,...res.placed.map(q=>q.x+q.fw)), my=Math.max(0,...res.placed.map(q=>q.y+q.fd));
+  if(box.max && state.items.length){
+    const res=box.virt?packMode(box,state.items,40,0):pack(box,state.items); const mx=Math.max(0,...res.placed.map(q=>q.x+q.fw)), my=Math.max(0,...res.placed.map(q=>q.y+q.fd));
     const kx=Math.min(1,box.w/Math.max(mx,.01)), ky=Math.min(1,box.d/Math.max(my,.01));
     const pad=26, sc=Math.min((area.w-2*pad)/box.w,(area.h-2*pad)/box.d), bw=box.w*sc, bd=box.d*sc;
     const bx=area.x+(area.w-bw)/2, by=area.y+(area.h-bd)/2;
