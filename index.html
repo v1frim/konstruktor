@@ -1218,7 +1218,7 @@ function setSummary(i){
   return withSet(i,()=>{ const c=setCalc(); const L=[];
     state.items.forEach(id=>{ const it=byId(id); const nm= id==='perfume' ? 'Автопарфум '+(PERFUMES.find(x=>x.id===state.perfume)||PERFUMES[0]).name : it.name;
       L.push(`• ${nm}${it.price!=null?' — '+fmt(it.price)+' грн':''}`); });
-    if(c.box.max&&state.items.length) L.push(state.noBox ? '📦 Без подарункової коробки' : `📦 Подарункова коробка ${c.box.w}×${c.box.d}×${c.box.h} см — ${c.boxPrice?fmt(c.boxPrice)+' грн':'у подарунок'}`);
+    if(c.box.max&&state.items.length) L.push(state.noBox ? '📦 Без подарункової коробки' : `📦 Подарункова коробка ${c.box.w}×${c.box.d}×${c.box.h} см — ${c.boxPrice?fmt(c.boxPrice)+' грн':'у подарунок 💝'}`);
     if(state.items.some(id=>LOGO_ITEMS.includes(id))) L.push(`🚘 Марка авто: ${state.noLogo?'без логотипу':state.logo==null?'не обрано':LOGOS[state.logo][0]}`);
     if(state.plateText && state.items.some(id=>PLATE_REG[id])) L.push(`🔢 Номерний знак: ${state.plateText}`);
     return {L,c}; });
