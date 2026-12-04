@@ -610,9 +610,8 @@ const LS = {
 /* Промокоди: 'КОД': {pct: відсоток} або {uah: сума}; необов'язково min — мінімальна сума набору, грн.
    Код вводиться без урахування регістру. */
 /* Промокоди. day — діє лише в цей день за київським часом (00:00–23:59). base — базова знижка конструктора, застосовується автоматично */
-const PROMO_BASE='NABIR5';
+const PROMO_BASE=''; // базову знижку конструктора (NABIR5 −5%) прибрано 05.12.2026 за рішенням Вови
 const PROMOS_ALL = {
-  NABIR5:  {pct:5,  base:true},
   BLACK15: {pct:15, day:'2026-11-27'},
   AUTO10:  {pct:10, day:'2026-11-28'},
   GIFT8:   {pct:8,  day:'2026-11-29'},
@@ -1154,11 +1153,11 @@ let _promoErr='';
 function ddmm(d){ return d.slice(8,10)+'.'+d.slice(5,7); }
 function promoMsg(){
   const m=$('#promoMsg'); const k=calc(); const pr=PROMOS[state.promo];
-  if(!pr){ m.textContent=''; m.className='promoMsg'; return; }
+  if(!pr){ if(_promoErr){ m.textContent=_promoErr; m.className='promoMsg bad'; } else { m.textContent=''; m.className='promoMsg'; } return; }
   const pct=pr.pct?pr.pct+'%':fmt(pr.uah)+' грн';
   if(pr.min && k.sub<pr.min){ m.textContent=`Промокод діє для наборів від ${fmt(pr.min)} грн`; m.className='promoMsg bad'; return; }
   if(pr.base){ m.innerHTML=(_promoErr?`<span class="pErr">${esc(_promoErr)}</span><br>`:'')+`✓ Знижка −${pct} за замовлення через конструктор — уже врахована`; m.className='promoMsg ok'; return; }
-  m.textContent=`✓ Промокод ${state.promo} застосовано: −${pct} (замість базових −${PROMOS_ALL[PROMO_BASE].pct}%)`; m.className='promoMsg ok';
+  m.textContent=`✓ Промокод ${state.promo} застосовано: −${pct}`; m.className='promoMsg ok';
 }
 function applyPromo(){
   refreshPromos(); _promoErr='';
@@ -1172,7 +1171,7 @@ function applyPromo(){
 $('#promoBtn').onclick=applyPromo;
 $('#promoIn').addEventListener('keydown',e=>{ if(e.key==='Enter') applyPromo(); });
 if(!(state.promo && PROMOS[state.promo])) state.promo=PROMO_BASE; if(state.promo!==PROMO_BASE) $('#promoIn').value=state.promo; setTimeout(()=>{ try{ renderStats(); }catch(e){} promoMsg(); },0);
-/* о 00:00 за Києвом денний код вимикається — повертаємо базову знижку */
+/* о 00:00 за Києвом денний код вимикається */
 setInterval(()=>{ const was=state.promo; refreshPromos(); if(!PROMOS[state.promo]){ state.promo=PROMO_BASE; $('#promoIn').value=''; } if(was!==state.promo){ renderStats(); promoMsg(); } },60000);
 /* поле промокоду клієнтам показуємо лише коли є хоч один код */
 if(CLIENT && !Object.keys(PROMOS).length){ $('#promoRow').style.display='none'; $('#promoMsg').style.display='none'; }
