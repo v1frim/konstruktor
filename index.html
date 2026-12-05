@@ -159,6 +159,8 @@ textarea.copybox{width:100%;min-height:120px;margin-top:8px;background:#0f0f12;b
 .del{background:transparent;border:1px solid rgba(229,50,45,.5);color:var(--red2)}
 
 .card.in{border-color:var(--gold);box-shadow:0 0 0 1px rgba(245,196,81,.35)}
+.card .extra{display:block;width:100%;margin-top:8px;padding:7px 6px;border-radius:10px;border:1px dashed var(--gold);background:rgba(245,196,81,.08);color:var(--gold);font:700 12px/1.2 Manrope,sans-serif;cursor:pointer}
+.card .extra.on{border-style:solid;background:rgba(245,196,81,.18)}
 .card.dim{opacity:.45}
 .add.on{background:var(--gold);color:#1a1300;box-shadow:0 4px 14px rgba(245,196,81,.35)}
 .card .ph{cursor:pointer}
@@ -562,6 +564,8 @@ const BX = {"plate": {"src": "img/c/d545345e5d25.webp", "axis": "h", "w": 4.5, "
 const ENVELOPE=['vip','key','brush','case','plate','perfume','plugs'];
 DEFAULT_CATALOG.forEach(it=>{it.img0=it.img;});
 DEFAULT_CATALOG.forEach(it=>{const b=BX[it.id]; if(b){ it.boxImg=b.src; it.ax=b.axis; it.nw=b.nw; it.nh=b.nh; if(ENVELOPE.includes(it.id)) it.vw=Math.max(it.w,b.w); if(b.bl) it.bl=b.bl; if(b.bodyMin) it.bodyMin=b.bodyMin; it.box0=it.boxImg; }});
+// Друга пара проекторів: окрема позиція за 500 грн, додається лише кнопкою «+ ще пара» на картці проекторів
+{ const P=DEFAULT_CATALOG.find(x=>x.id==='proj'); if(P) DEFAULT_CATALOG.push({...P, id:'proj2', name:'Проектори на двері — 2-га пара', price:500, extraOf:'proj'}); }
 const DEFAULT_BOXES = [
   {id:'none',   name:'Без коробки', price:0, max:0},
   {id:'mala',   name:'Мала',        price:55, w:9,  d:9,  h:3, max:99},
@@ -756,7 +760,7 @@ const packCache=new Map();
 const NOSTACK3=['holder','pitbull','magnet'];
 const TALL_ITEMS=['holder','pitbull','magnet']; // їм потрібна велика коробка 18×18×5
 // «нижні» товари: лежать тільки на дні (на них можна частково класти дрібне, збоку); краї сусідніх нижніх можуть трохи заходити один під одного
-const BOTTOM3=['cover','wallet','aromavip','pitbull','holder','proj','magnet','charger'];
+const BOTTOM3=['cover','wallet','aromavip','pitbull','holder','proj','proj2','magnet','charger'];
 // зони обкладинки/портмоне, які не можна закривати: логотип і номерний знак (частки ширини/висоти фото)
 function coverZones(p){
   const Z=[[0.47-0.27*10/14*1.0,0.36-0.19,0.47+0.27*10/14*1.0,0.36+0.19],[0.13,0.63,0.86,0.83],[0.27,0.65,0.72,0.81]]; // логотип, номер, середина номера [u0,v0,u1,v1]
@@ -874,6 +878,7 @@ function renderShop(){
   const el=$('#shop'); el.innerHTML='';
   const rank=id=>{ const i=SHOP_ORDER.indexOf(id); return i<0?999:i; };
   catalog.slice().sort((a,b)=>rank(a.id)-rank(b.id)).forEach(it=>{
+    if(it.extraOf) return;
     const on=has(it.id);
     const ok=on||wouldFit(it.id);
     const lgo=!!(state.noLogo && typeof LOGO_ONLY!=='undefined' && LOGO_ONLY.includes(it.id) && !on);
@@ -887,8 +892,10 @@ function renderShop(){
       <div class="row">
         ${CLIENT?`<span class="price-t">${it.price==null?'ціну уточнюйте':fmt(it.price)+' грн'}</span>`:`<input class="price-in ${it.price==null?'empty':''}" type="number" min="0" value="${it.price??''}" placeholder="ціна?" title="Ціна, грн — можна змінити">`}
         <button class="add ${on?'on':''}" title="${on?'Прибрати з набору':'Додати в набір'}">${on?'✓':'+'}</button>
-      </div>`;
+      </div>${(()=>{ const ex=catalog.find(x=>x.extraOf===it.id); if(!ex||!on) return ''; const on2=has(ex.id);
+        return `<button class="extra ${on2?'on':''}" data-x="${ex.id}">${on2?'✓ 2 пари · прибрати другу':'+ ще пара · '+fmt(ex.price)+' грн'}</button>`; })()}`;
     c.querySelector('.add').onclick=()=>toggleItem(it.id);
+    const xb=c.querySelector('.extra'); if(xb) xb.onclick=e=>{ e.stopPropagation(); toggleItem(xb.dataset.x); };
     c.querySelector('.ph').onclick=()=>toggleItem(it.id);
     c.querySelector('.ph').addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',it.id);e.dataTransfer.effectAllowed='copy';});
     const pi=c.querySelector('.price-in'); if(pi)
@@ -900,7 +907,7 @@ function renderShop(){
   nc.innerHTML='<span>+</span>Додати товар<br><small style="font-weight:600">з фото, ціною і розміром</small>';
   nc.onclick=()=>openModal(null);
   el.appendChild(nc);
-  { const n=catalog.length, a=n%10, b=n%100; $('#shopCount').textContent=n+' '+((a===1&&b!==11)?'позиція':(a>=2&&a<=4&&(b<10||b>=20))?'позиції':'позицій'); }
+  { const n=catalog.filter(c=>!c.extraOf).length, a=n%10, b=n%100; $('#shopCount').textContent=n+' '+((a===1&&b!==11)?'позиція':(a>=2&&a<=4&&(b<10||b>=20))?'позиції':'позицій'); }
 }
 
 /* ================= КОРОБКИ ================= */
@@ -1073,7 +1080,8 @@ function animateTotal(to){
 /* ================= ДІЇ ================= */
 function toggleItem(id){
   if(!has(id) && state.noLogo && LOGO_ONLY.includes(id)){ toast(byId(id).name+' буває лише з логотипом авто. Оберіть марку авто, щоб додати.'); try{ const h=$('#logoHome'); h.classList.add('open'); updMoreLogos(); h.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){} return; }
-  if(has(id)){ state.items=state.items.filter(x=>x!==id); try{ if(!needPerf()) delete _asked.perf; if(!needPlate()) delete _asked.plate; if(!needLogo()) delete _asked.logo; }catch(e){} applyAuto(); render(); return; }
+  { const it0=byId(id); if(it0&&it0.extraOf&&!has(it0.extraOf)&&!has(id)) return; }
+  if(has(id)){ state.items=state.items.filter(x=>x!==id && (byId(x)||{}).extraOf!==id); try{ if(!needPerf()) delete _asked.perf; if(!needPlate()) delete _asked.plate; if(!needLogo()) delete _asked.logo; }catch(e){} applyAuto(); render(); return; }
   const ids=[...state.items,id], it=byId(id);
   if(state.noBox){ const f0=smallestFit(ids); if(f0) state.box=f0; state.items=ids; render(); askPers(id); return; }
   const f=smallestFit(ids);
@@ -1488,7 +1496,7 @@ async function plugBoxReal(src){
   for(const [cx,cy,d] of [[71,50,62],[71,158,66]]){ g.drawImage(em,(cx-d/2)*k,(cy-d/2)*k,d*k,d*k); }
   return cv.toDataURL('image/png');
 }
-const LOGO_ONLY=['cover','wallet','aromavip','proj'];
+const LOGO_ONLY=['cover','wallet','aromavip','proj','proj2'];
 const NL={vip:['img/c/nl_vip_card.webp','img/c/nl_vip_box.webp',148,360], key:['img/c/nl_key_card.webp','img/c/nl_key_box.webp',124,360], brush:['img/c/nl_brush_card.webp','img/c/nl_brush_box.webp',189,360], plugs:['img/c/nl_plugs_card.webp']};
 const NOLOGO_PX=(()=>{ const c=document.createElement('canvas'); c.width=c.height=2; return c.toDataURL('image/png'); })();
 let _keyBlank=null;
@@ -1627,7 +1635,7 @@ const SHOP_ORIGIN = 'https://autopodushky.com.ua';
 let HS_IDS = window.HS_IDS || null; // { itemId: { logoName|'*': horoshopProductId } }
 function cartPayload(){
   const logo = state.logo!=null ? LOGOS[state.logo][0] : null; const miss=[]; const products=[];
-  state.items.forEach(id=>{ const m=HS_IDS&&HS_IDS[id]; const key=id==='perfume'?curPerf().id:logo; const hid=m&&(m[key]||m['*']); if(hid) products.push({id:hid,type:'product',quantity:1}); else miss.push(byId(id).name); });
+  state.items.forEach(id=>{ const m=HS_IDS&&HS_IDS[(byId(id)||{}).extraOf||id]; const key=id==='perfume'?curPerf().id:logo; const hid=m&&(m[key]||m['*']); if(hid) products.push({id:hid,type:'product',quantity:1}); else miss.push(byId(id).name); });
   return {products, miss, comment: summaryText()};
 }
 if(IN_FRAME && HS_IDS){ $('#cartBtn').style.display='block'; }
