@@ -160,6 +160,9 @@ textarea.copybox{width:100%;min-height:120px;margin-top:8px;background:#0f0f12;b
 
 .card.in{border-color:var(--gold);box-shadow:0 0 0 1px rgba(245,196,81,.35)}
 .card .extra{display:block;width:100%;margin-top:8px;padding:7px 6px;border-radius:10px;border:1px dashed var(--gold);background:rgba(245,196,81,.08);color:var(--gold);font:700 12px/1.2 Manrope,sans-serif;cursor:pointer}
+.card.two .ph img{left:2%;top:14%;width:72%;height:72%}
+.card.two .ph img.dup{left:26%;top:2%;opacity:.95}
+.card .ph .qty{position:absolute;right:8px;bottom:8px;background:var(--gold);color:#1a1a1f;font:800 13px/1 Manrope,sans-serif;padding:4px 7px;border-radius:8px}
 .card .extra.on{border-style:solid;background:rgba(245,196,81,.18)}
 .card.dim{opacity:.45}
 .add.on{background:var(--gold);color:#1a1300;box-shadow:0 4px 14px rgba(245,196,81,.35)}
@@ -882,18 +885,19 @@ function renderShop(){
     const on=has(it.id);
     const ok=on||wouldFit(it.id);
     const lgo=!!(state.noLogo && typeof LOGO_ONLY!=='undefined' && LOGO_ONLY.includes(it.id) && !on);
-    const c=document.createElement('div'); c.className='card'+(on?' in':'')+(ok?'':' dim')+(lgo?' lgo':'');
+    const ex2=catalog.find(x=>x.extraOf===it.id), two=!!(ex2&&on&&has(ex2.id));
+    const c=document.createElement('div'); c.className='card'+(on?' in':'')+(ok?'':' dim')+(lgo?' lgo':'')+(two?' two':'');
     c.innerHTML=`
       ${on?`<span class="badge">✓ у наборі</span>`:''}${lgo?`<span class="lgOnly">Лише з логотипом авто</span>`:''}
       <button class="edit" title="Редагувати">✎</button>
-      <div class="ph" draggable="true"><img src="${it.img}" alt="" class="${it.photoCard?'fill':''}"></div>
-      <div class="nm">${esc(it.name)}</div>
+      <div class="ph" draggable="true">${two?`<img class="dup" src="${it.img}" alt="">`:''}<img src="${it.img}" alt="" class="${it.photoCard?'fill':''}">${two?'<span class="qty">×2</span>':''}</div>
+      <div class="nm">${two?esc(it.name.replace(/\s*\(пара\)/,''))+' (2 пари)':esc(it.name)}</div>
       <div class="size">${CLIENT?(ok?'':'не поміщається в коробку'):(it.cardDims||cm(it.l)+'×'+cm(it.w)+'×'+cm(it.t)+' см')+(ok?'':' · не поміститься')}</div>
       <div class="row">
-        ${CLIENT?`<span class="price-t">${it.price==null?'ціну уточнюйте':fmt(it.price)+' грн'}</span>`:`<input class="price-in ${it.price==null?'empty':''}" type="number" min="0" value="${it.price??''}" placeholder="ціна?" title="Ціна, грн — можна змінити">`}
+        ${CLIENT?`<span class="price-t">${it.price==null?'ціну уточнюйте':two?fmt(it.price+ex2.price)+' грн':fmt(it.price)+' грн'}</span>`:`<input class="price-in ${it.price==null?'empty':''}" type="number" min="0" value="${it.price??''}" placeholder="ціна?" title="Ціна, грн — можна змінити">`}
         <button class="add ${on?'on':''}" title="${on?'Прибрати з набору':'Додати в набір'}">${on?'✓':'+'}</button>
       </div>${(()=>{ const ex=catalog.find(x=>x.extraOf===it.id); if(!ex||!on) return ''; const on2=has(ex.id);
-        return `<button class="extra ${on2?'on':''}" data-x="${ex.id}">${on2?'✓ 2 пари · прибрати другу':'+ ще пара · '+fmt(ex.price)+' грн'}</button>`; })()}`;
+        return `<button class="extra ${on2?'on':''}" data-x="${ex.id}">${on2?'− прибрати другу пару':'+ ще пара · '+fmt(ex.price)+' грн'}</button>`; })()}`;
     c.querySelector('.add').onclick=()=>toggleItem(it.id);
     const xb=c.querySelector('.extra'); if(xb) xb.onclick=e=>{ e.stopPropagation(); toggleItem(xb.dataset.x); };
     c.querySelector('.ph').onclick=()=>toggleItem(it.id);
