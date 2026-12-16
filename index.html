@@ -863,21 +863,30 @@ function noBoxBox(ids){
   _nbCache.set(key,res); return res;
 }
 /* Дві подарункові коробки: якщо набір не вміщається в жодну коробку — громіздке (тримачі, Pitbull, зарядний, проектори…) переносимо в другу */
-const SPLIT_ORDER=['holder','magnet','pitbull','charger','proj2','proj','perfume','brush','plugs','vip','plate','key','case','aromavip','wallet','cover'];
 const _splitCache=new Map();
 function splitFor(ids){
   if(ids.length<2) return null;
   const key=ids.slice().sort().join(','); if(_splitCache.has(key)) return _splitCache.get(key);
-  const A=ids.slice(), B=[]; let res=null;
-  const ord=SPLIT_ORDER.filter(x=>ids.includes(x)).concat(ids.filter(x=>!SPLIT_ORDER.includes(x)));
-  for(const id of ord){ if(A.length<=1) break; if(!A.includes(id)) continue;
-    // друга пара проекторів їде разом із першою
-    const grp = id==='proj2'&&A.includes('proj') ? ['proj','proj2'] : id==='proj'&&A.includes('proj2') ? ['proj','proj2'] : [id];
-    if(grp.length>=A.length) break;
-    for(const g of grp){ A.splice(A.indexOf(g),1); B.push(g); }
-    const fb=smallestFit(B);
-    if(!fb){ for(const g of grp){ B.splice(B.indexOf(g),1); A.push(g); } continue; } // у другу не влазить — лишаємо в першій
-    const fa=smallestFit(A); if(fa){ res={a:A.slice(),b:B.slice(),ba:fa,bb:fb}; break; } }
+  // одиниці поділу: обидві пари проекторів — разом
+  const units=[]; const seen=new Set();
+  for(const id of ids){ if(seen.has(id)) continue;
+    const u=(id==='proj'||id==='proj2')? ids.filter(x=>x==='proj'||x==='proj2') : [id]; u.forEach(x=>seen.add(x)); units.push(u); }
+  const ar=u=>u.reduce((s,id)=>{const it=byId(id); return s+it.l*it.w;},0);
+  const ua=units.map(ar), tot=ua.reduce((a,b)=>a+b,0), n=units.length;
+  const big=boxById('big'), cap=big.w*big.d*1.6;
+  // усі поділи (перша одиниця завжди в коробці 1 — без дзеркальних дублів), найрівніші за площею — першими
+  const cand=[];
+  if(n<=16) for(let m=0;m<(1<<(n-1));m++){ const mask=m<<1; if(!mask) continue; let a=0,c=0;
+    for(let k=1;k<n;k++) if(mask>>k&1){ a+=ua[k]; c++; }
+    if(a>cap || tot-a>cap) continue;
+    cand.push({mask, score:Math.abs(tot-2*a)/tot + 0.04*Math.abs(n-2*c)}); }
+  cand.sort((x,y)=>x.score-y.score);
+  let res=null;
+  for(const c of cand.slice(0,40)){
+    const A=[],B=[]; units.forEach((u,k)=>(c.mask>>k&1?B:A).push(...u));
+    const fa=smallestFit(A,25); if(!fa) continue; const fb=smallestFit(B,25); if(!fb) continue;
+    const fa2=smallestFit(A), fb2=smallestFit(B); if(fa2&&fb2){ res={a:A,b:B,ba:fa2,bb:fb2}; break; }
+  }
   _splitCache.set(key,res); return res;
 }
 // поточний набір у двох коробках? (null — в одній або без коробки)
