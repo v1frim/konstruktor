@@ -209,6 +209,8 @@ textarea.copybox{width:100%;min-height:120px;margin-top:8px;background:#0f0f12;b
 .flatlay .flatit{position:relative;width:140px;height:140px}
 .flatlay .flatit img{width:100%;height:100%;object-fit:contain}
 .flatlay.nobox{padding:14px 6px;gap:14px}.flatlay.nobox .flatit{width:150px;height:150px;border-radius:12px;overflow:hidden}
+.duo{display:flex;gap:16px;align-items:flex-start;width:100%;padding-bottom:30px}
+.duo .box{min-width:0}
 .ruler{position:absolute;left:0;right:0;bottom:-26px;text-align:center;font-size:11px;color:#c9b9a8;font-weight:700;letter-spacing:.03em}
 .stagewrap{padding:22px 22px 40px}
 .box{overflow:visible}
@@ -860,6 +862,29 @@ function noBoxBox(ids){
   }
   _nbCache.set(key,res); return res;
 }
+/* Дві подарункові коробки: якщо набір не вміщається в жодну коробку — громіздке (тримачі, Pitbull, зарядний, проектори…) переносимо в другу */
+const SPLIT_ORDER=['holder','magnet','pitbull','charger','proj2','proj','perfume','brush','plugs','vip','plate','key','case','aromavip','wallet','cover'];
+const _splitCache=new Map();
+function splitFor(ids){
+  if(ids.length<2) return null;
+  const key=ids.slice().sort().join(','); if(_splitCache.has(key)) return _splitCache.get(key);
+  const A=ids.slice(), B=[]; let res=null;
+  const ord=SPLIT_ORDER.filter(x=>ids.includes(x)).concat(ids.filter(x=>!SPLIT_ORDER.includes(x)));
+  for(const id of ord){ if(A.length<=1) break; if(!A.includes(id)) continue;
+    // друга пара проекторів їде разом із першою
+    const grp = id==='proj2'&&A.includes('proj') ? ['proj','proj2'] : id==='proj'&&A.includes('proj2') ? ['proj','proj2'] : [id];
+    if(grp.length>=A.length) break;
+    for(const g of grp){ A.splice(A.indexOf(g),1); B.push(g); }
+    const fb=smallestFit(B);
+    if(!fb){ for(const g of grp){ B.splice(B.indexOf(g),1); A.push(g); } continue; } // у другу не влазить — лишаємо в першій
+    const fa=smallestFit(A); if(fa){ res={a:A.slice(),b:B.slice(),ba:fa,bb:fb}; break; } }
+  _splitCache.set(key,res); return res;
+}
+// поточний набір у двох коробках? (null — в одній або без коробки)
+function twoBoxes(){ if(state.noBox||state.items.length<2) return null; if(smallestFit(state.items)) return null; const s=splitFor(state.items); if(!s) return null;
+  // порядок товарів у кожній коробці — як у наборі
+  return {...s, a:state.items.filter(x=>s.a.includes(x)), b:state.items.filter(x=>s.b.includes(x))}; }
+const boxDims=b=>`${b.w}×${b.d}×${b.h}`;
 function why(box, ids){ // пояснення, чому не влазить
   const thick=ids.map(byId).filter(it=>{const ts=(it.shapes||[it]).map(s=>s.t);return Math.min(...ts)>box.h+EPS;});
   if(thick.length) return `${thick.map(i=>'«'+i.name+'»').join(', ')} — товщина ${thick.map(i=>cm(i.t)).join(', ')} см, а висота коробки ${box.h} см`;
@@ -872,8 +897,10 @@ function why(box, ids){ // пояснення, чому не влазить
 function wouldFit(id){
   if(state.noBox) return true;
   const ids=[...state.items,id];
-  const box=curBox();
-  return !!smallestFit(ids,25);
+  if(smallestFit(ids,25)) return true;
+  // дві коробки: груба оцінка за площею й висотою (точний розрахунок — під час додавання)
+  const big=boxById('big'); const its=ids.map(byId);
+  return its.every(it=>it.t<=big.h+EPS) && its.reduce((s,it)=>s+it.l*it.w,0) <= 2*big.w*big.d*1.6;
 }
 /* Порядок у магазині — за % продажів (21.11), схожі товари поруч */
 const SHOP_ORDER=['cover','wallet','vip','key','plate','case','aromavip','perfume','pitbull','brush','proj','plugs','charger','magnet','holder'];
@@ -935,11 +962,12 @@ function renderBoxes(){
   } else {
     const nb=!!state.noBox;
     const sub = nb ? 'товари без пакування' : [state.items.length===1?(b.price?'+ '+fmt(b.price)+' грн':''):'у подарунок до набору', (!CLIENT&&findTemplate(state.items))?'розкладка як на вашому фото':''].filter(Boolean).join(' · ');
-    d.innerHTML=`${nb?'<span class="redbox empty" style="width:40px;height:40px"></span>':boxSvg(b)}<div class="bsinfo"><b>${nb?'Без подарункової коробки':`Подарункова коробка ${b.w}×${b.d}×${b.h} см`}</b>${sub?`<div class="bp">${sub}</div>`:''}</div>
+    const tb=nb?null:twoBoxes();
+    d.innerHTML=`${nb?'<span class="redbox empty" style="width:40px;height:40px"></span>':tb?boxSvg(boxById(tb.ba))+boxSvg(boxById(tb.bb)):boxSvg(b)}<div class="bsinfo"><b>${nb?'Без подарункової коробки':tb?`Дві подарункові коробки ${boxDims(boxById(tb.ba))} і ${boxDims(boxById(tb.bb))} см`:`Подарункова коробка ${b.w}×${b.d}×${b.h} см`}</b>${sub?`<div class="bp">${sub}</div>`:''}</div>
       <label class="bprice">ціна коробки <input type="number" min="0" value="${b.price}"> грн</label>`;
     { const g=document.createElement('label'); g.className='tgl boxTgl'; g.title=nb?'Додати подарункову коробку':'Прибрати подарункову коробку';
       g.innerHTML=`<input type="checkbox" ${nb?'':'checked'}><span></span>`;
-      g.querySelector('input').onchange=e=>{ if(e.target.checked && state.items.length){ const f=smallestFit(state.items); if(!f){ e.target.checked=false; toast('Набір не поміщається в жодну коробку — прибери кілька товарів або залиш без коробки'); return; } state.box=f; } state.noBox=!e.target.checked; render(); toast(state.noBox?'Без подарункової коробки':'З подарунковою коробкою'); };
+      g.querySelector('input').onchange=e=>{ if(e.target.checked && state.items.length){ const f=smallestFit(state.items)||(splitFor(state.items)||{}).ba; if(!f){ e.target.checked=false; toast('Набір не поміщається навіть у дві коробки — прибери кілька товарів або залиш без коробки'); return; } state.box=f; } state.noBox=!e.target.checked; render(); toast(state.noBox?'Без подарункової коробки':'З подарунковою коробкою'); };
       d.appendChild(g); }
     const inp=d.querySelector('.bprice input');
     inp.oninput=()=>{b.price=Math.max(0,+inp.value||0);saveCatalog();renderStats();renderSaved();};
@@ -948,7 +976,8 @@ function renderBoxes(){
 }
 function applyAuto(){
   if(!state.items.length) return;
-  const f=smallestFit(state.items); if(f) state.box=f;
+  const f=smallestFit(state.items); if(f){ state.box=f; return; }
+  const s=splitFor(state.items); if(s) state.box=s.ba;
 }
 
 
@@ -963,28 +992,9 @@ function imgTransform(it,o,px){
   return {w:nw*s,h:nh*s,deg:th2,css:`translate(-50%,-50%) rotate(${th2}deg)`};
 }
 /* ================= СЦЕНА ================= */
-function renderStage(){
-  let box=curBox(); if(state.noBox&&state.items.length){ const vb=noBoxBox(state.items); if(vb) box=vb; }
-  const st=$('#stage'); st.innerHTML='';
-  const ov=$('#overflow'); ov.style.display='none';
-  if(!box.max){
-    const f=document.createElement('div'); f.className='flatlay';
-    if(!state.items.length) f.innerHTML='<div class="empty-msg">Додай товари з магазину</div>';
-    state.items.forEach(id=>{const it=byId(id); const d=document.createElement('div'); d.className='it flatit';
-      d.innerHTML=`<img src="${it.img}" alt=""><span class="tag">${esc(it.name)} · <i>${it.price==null?'—':fmt(it.price)+' грн'}</i></span><span class="x">✕</span>`;
-      d.onclick=()=>toggleItem(id); f.appendChild(d);});
-    st.appendChild(f);
-    return;
-  }
-  const res=box.virt?packMode(box,state.items,40,0):pack(box,state.items);
-  const b=document.createElement('div'); b.className='box'+(state.noBox?' nobox':'');
-  b.style.width=(box.virt?100:Math.min(100,Math.max(42, box.w/22*100)))+'%';
-  const t=document.createElement('div'); t.className='tissue'; t.style.aspectRatio=box.w+'/'+box.d;
-  if(!state.items.length){const m=document.createElement('div');m.className='empty-msg';m.textContent='Порожня коробка — додай товари';t.appendChild(m);}
-  b.appendChild(t); st.appendChild(b);
-  const ruler=document.createElement('div'); ruler.className='ruler'; ruler.textContent=state.noBox?'без коробки':`${box.w} × ${box.d} см · висота ${box.h} см`; b.appendChild(ruler);
+function drawItems(box,ids,t,res){
   const px=t.clientWidth/box.w;
-  // центруємо всю розкладку в коробці, щоб вільне місце було рівномірно по краях
+
   const mx=Math.max(0,...res.placed.map(q=>q.x+q.fw)), my=Math.max(0,...res.placed.map(q=>q.y+q.fd));
   const kx=Math.min(1,box.w/Math.max(mx,0.01)), ky=Math.min(1,box.d/Math.max(my,0.01));
   const offX=0, offY=0;
@@ -1001,6 +1011,39 @@ function renderStage(){
     d.onclick=()=>toggleItem(it.id);
     t.appendChild(d);
   });
+}
+function renderStage(){
+  let box=curBox(); if(state.noBox&&state.items.length){ const vb=noBoxBox(state.items); if(vb) box=vb; }
+  const st=$('#stage'); st.innerHTML='';
+  const ov=$('#overflow'); ov.style.display='none';
+  if(!box.max){
+    const f=document.createElement('div'); f.className='flatlay';
+    if(!state.items.length) f.innerHTML='<div class="empty-msg">Додай товари з магазину</div>';
+    state.items.forEach(id=>{const it=byId(id); const d=document.createElement('div'); d.className='it flatit';
+      d.innerHTML=`<img src="${it.img}" alt=""><span class="tag">${esc(it.name)} · <i>${it.price==null?'—':fmt(it.price)+' грн'}</i></span><span class="x">✕</span>`;
+      d.onclick=()=>toggleItem(id); f.appendChild(d);});
+    st.appendChild(f);
+    return;
+  }
+  const tb=box.virt?null:twoBoxes();
+  if(tb){
+    const duo=document.createElement('div'); duo.className='duo'; st.appendChild(duo);
+    const parts=[[boxById(tb.ba),tb.a,1],[boxById(tb.bb),tb.b,2]].map(([bx,ids,n])=>{
+      const b=document.createElement('div'); b.className='box'; b.style.flex=bx.w+' 1 0'; b.style.width='auto';
+      const t=document.createElement('div'); t.className='tissue'; t.style.aspectRatio=bx.w+'/'+bx.d; b.appendChild(t);
+      const ru=document.createElement('div'); ru.className='ruler'; ru.textContent=`Коробка ${n} · ${bx.w} × ${bx.d} × ${bx.h} см`; b.appendChild(ru);
+      duo.appendChild(b); return [bx,ids,t]; });
+    parts.forEach(([bx,ids,t])=>drawItems(bx,ids,t,pack(bx,ids)));
+    return;
+  }
+  const res=box.virt?packMode(box,state.items,40,0):pack(box,state.items);
+  const b=document.createElement('div'); b.className='box'+(state.noBox?' nobox':'');
+  b.style.width=(box.virt?100:Math.min(100,Math.max(42, box.w/22*100)))+'%';
+  const t=document.createElement('div'); t.className='tissue'; t.style.aspectRatio=box.w+'/'+box.d;
+  if(!state.items.length){const m=document.createElement('div');m.className='empty-msg';m.textContent='Порожня коробка — додай товари';t.appendChild(m);}
+  b.appendChild(t); st.appendChild(b);
+  const ruler=document.createElement('div'); ruler.className='ruler'; ruler.textContent=state.noBox?'без коробки':`${box.w} × ${box.d} см · висота ${box.h} см`; b.appendChild(ruler);
+  drawItems(box,state.items,t,res);
   if(state.items.length && !res.fits){
     const alt=smallestFit(state.items);
     ov.style.display='block';
@@ -1043,9 +1086,11 @@ function renderStats(){
   $('#oldTotal').textContent=k.disc>0?fmt(k.sub)+' грн':'';
   $('#sCount').textContent=state.items.length;
   $('#sGoods').textContent=fmt(k.goods)+' грн';
-  $('#sBox').textContent=!state.items.length?'—':(state.noBox?'без коробки':(k.box.max?`${k.box.w}×${k.box.d}×${k.box.h} см · `+(k.boxPrice?`${fmt(k.boxPrice)} грн`:'у подарунок'):'—'));
+  const tb2=twoBoxes();
+  $('#sBox').textContent=!state.items.length?'—':(state.noBox?'без коробки':tb2?`2 коробки · у подарунок`:(k.box.max?`${k.box.w}×${k.box.d}×${k.box.h} см · `+(k.boxPrice?`${fmt(k.boxPrice)} грн`:'у подарунок'):'—'));
   const bar=$('#fillBar');
-  if(k.box.max && state.items.length){
+  if(tb2){ $('#sFill').textContent='дві коробки'; bar.querySelector('i').style.width='100%'; bar.className='bar full'; }
+  else if(k.box.max && state.items.length){
     const res=pack(k.box,state.items);
     const area=res.placed.filter(p=>p.base===0).reduce((s,p)=>s+(p.o.diag?p.o.l*p.o.w:p.fw*p.fd),0);
     const pct=Math.round(area/(k.box.w*k.box.d)*100);
@@ -1090,6 +1135,9 @@ function toggleItem(id){
   if(state.noBox){ const f0=smallestFit(ids); if(f0) state.box=f0; state.items=ids; render(); askPers(id); return; }
   const f=smallestFit(ids);
   if(!f){
+    if(!_splitCache.has(ids.slice().sort().join(','))){ toast('Підбираю дві коробки…'); setTimeout(()=>{ splitFor(ids); toggleItem(id); },40); return; }
+    const s2=splitFor(ids);
+    if(s2){ state.items=ids; state.box=s2.ba; render(); askPers(id); toast('Усе не вміщається в одну коробку — розклали у дві подарункові коробки 🎁🎁'); return; }
     const one=smallestFit([id]);
     toast(one?`З «${it.name}» набір не поміщається в жодну коробку`:`«${it.name}» не поміщається в жодну коробку`);
     return;
@@ -1229,7 +1277,9 @@ function setSummary(i){
   return withSet(i,()=>{ const c=setCalc(); const L=[];
     state.items.forEach(id=>{ const it=byId(id); const nm= id==='perfume' ? 'Автопарфум '+(PERFUMES.find(x=>x.id===state.perfume)||PERFUMES[0]).name : it.name;
       L.push(`• ${nm}${it.price!=null?' — '+fmt(it.price)+' грн':''}`); });
-    if(c.box.max&&state.items.length) L.push(state.noBox ? '📦 Без подарункової коробки' : `📦 Подарункова коробка ${c.box.w}×${c.box.d}×${c.box.h} см — ${c.boxPrice?fmt(c.boxPrice)+' грн':'у подарунок 💝'}`);
+    const tb=twoBoxes();
+    if(tb) L.push(`📦 Дві подарункові коробки — у подарунок 💝\n   1) ${boxDims(boxById(tb.ba))} см: ${tb.a.map(x=>byId(x).name).join(', ')}\n   2) ${boxDims(boxById(tb.bb))} см: ${tb.b.map(x=>byId(x).name).join(', ')}`);
+    else if(c.box.max&&state.items.length) L.push(state.noBox ? '📦 Без подарункової коробки' : `📦 Подарункова коробка ${c.box.w}×${c.box.d}×${c.box.h} см — ${c.boxPrice?fmt(c.boxPrice)+' грн':'у подарунок 💝'}`);
     if(state.items.some(id=>LOGO_ITEMS.includes(id))) L.push(`🚘 Марка авто: ${state.noLogo?'без логотипу':state.logo==null?'не обрано':LOGOS[state.logo][0]}`);
     if(state.plateText && state.items.some(id=>PLATE_REG[id])) L.push(`🔢 Номерний знак: ${state.plateText}`);
     return {L,c}; });
@@ -1349,7 +1399,7 @@ function plural(n){const a=n%10,b=n%100; return (a===1&&b!==11)?'товар':(a>
 function renderMbar(){
   const k=calc(); const n=state.items.length;
   $('#mbCount').innerHTML=(state.sets.length>1?`<small>Набір ${state.cur+1}</small> · `:'')+n+' '+plural(n);
-  $('#mbBox').textContent=n? (state.noBox?'без коробки':(k.box.max?`коробка ${k.box.w}×${k.box.d} см`:'не влазить у коробку')) : 'додай товари';
+  $('#mbBox').textContent=n? (state.noBox?'без коробки':twoBoxes()?'дві коробки':(k.box.max?`коробка ${k.box.w}×${k.box.d} см`:'не влазить у коробку')) : 'додай товари';
   $('#mbTotal').textContent=fmt(k.total)+' грн';
 }
 
@@ -1592,7 +1642,28 @@ async function setImage(){
   g.fillStyle='#b9b2a6'; g.font='500 28px Manrope, sans-serif'; g.fillText(k.multi?`Мій подарунковий набір ${state.cur+1}`:'Мій подарунковий набір',60,140);
   // коробка
   const area={x:60,y:180,w:W-120,h:620};
-  if(box.max && state.items.length){
+  const tbI=box.virt?null:twoBoxes();
+  if(tbI){
+    const A=boxById(tbI.ba), B=boxById(tbI.bb), gap=50, pad=22;
+    const sc=Math.min((area.w-gap-4*pad)/(A.w+B.w),(area.h-2*pad)/Math.max(A.d,B.d));
+    let x0=area.x+(area.w-((A.w+B.w)*sc+gap+4*pad))/2+pad;
+    for(const [bx,ids,n] of [[A,tbI.a,1],[B,tbI.b,2]]){
+      const bw=bx.w*sc, bd=bx.d*sc, by=area.y+(area.h-bd)/2;
+      g.fillStyle='#0b0b0c'; g.fillRect(x0-pad,by-pad,bw+2*pad,bd+2*pad);
+      const tg=g.createLinearGradient(x0,by,x0+bw,by+bd); tg.addColorStop(0,'#ff4a2a'); tg.addColorStop(.45,'#e2261b'); tg.addColorStop(1,'#c51a12'); g.fillStyle=tg; g.fillRect(x0,by,bw,bd);
+      const res=pack(bx,ids); const mx=Math.max(0,...res.placed.map(q=>q.x+q.fw)), my=Math.max(0,...res.placed.map(q=>q.y+q.fd));
+      const kx=Math.min(1,bx.w/Math.max(mx,.01)), ky=Math.min(1,bx.d/Math.max(my,.01));
+      g.save(); g.beginPath(); g.rect(x0,by,bw,bd); g.clip();
+      for(const p of res.placed.slice().sort((a,c)=>a.base-c.base)){
+        const it=p.it, img=await loadImg(it.boxImg||it.img); if(!img) continue;
+        const tr=imgTransform(it,p.o,sc*Math.min(kx,ky)), cx=x0+(p.x*kx+p.fw*kx/2)*sc, cy=by+(p.y*ky+p.fd*ky/2)*sc;
+        g.save(); g.translate(cx,cy); g.rotate(tr.deg*Math.PI/180); g.shadowColor='rgba(0,0,0,.55)'; g.shadowBlur=18; g.shadowOffsetY=8; g.drawImage(img,-tr.w/2,-tr.h/2,tr.w,tr.h); g.restore(); }
+      g.restore();
+      g.fillStyle='#c9b9a8'; g.font='600 22px Manrope, sans-serif'; g.textAlign='center'; g.fillText(`Коробка ${n} · ${boxDims(bx)} см`, x0+bw/2, by+bd+pad+34);
+      x0+=bw+2*pad+gap;
+    }
+  }
+  else if(box.max && state.items.length){
     const res=box.virt?packMode(box,state.items,40,0):pack(box,state.items); const mx=Math.max(0,...res.placed.map(q=>q.x+q.fw)), my=Math.max(0,...res.placed.map(q=>q.y+q.fd));
     const kx=Math.min(1,box.w/Math.max(mx,.01)), ky=Math.min(1,box.d/Math.max(my,.01));
     const pad=26, sc=Math.min((area.w-2*pad)/box.w,(area.h-2*pad)/box.d), bw=box.w*sc, bd=box.d*sc;
@@ -1656,7 +1727,7 @@ applyAuto(); renderPresets(); render(); renderSaved();
 (function(){
   function updMini(){ try{
     const m=document.getElementById('miniStage'); if(!m) return;
-    const src=document.querySelector('#stage .box')||document.querySelector('#stage .flatlay');
+    const src=document.querySelector('#stage .duo')||document.querySelector('#stage .box')||document.querySelector('#stage .flatlay');
     const items=(state&&state.items)?state.items.length:0;
     if(!src||!items||!src.offsetWidth){ m.classList.remove('on'); return; }
     const w=m.querySelector('.mWrap'); w.innerHTML='';
