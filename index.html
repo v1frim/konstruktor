@@ -1282,6 +1282,8 @@ $('#resetCatalog').onclick=()=>{
   saveCatalog(); render(); toast('Ціни скинуто');
 };
 
+// номер для замовлення: для іноземної плашки (єврономер) — код країни в дужках, напр. DLU5261F (PL)
+const plateTitle=()=>state.plateText+(state.plateFmt==='euc'?` (${state.plateCode||'SK'})`:'');
 function setSummary(i){
   return withSet(i,()=>{ const c=setCalc(); const L=[];
     state.items.forEach(id=>{ const it=byId(id); const nm= id==='perfume' ? 'Автопарфум '+(PERFUMES.find(x=>x.id===state.perfume)||PERFUMES[0]).name : it.name;
@@ -1289,8 +1291,10 @@ function setSummary(i){
     const tb=twoBoxes();
     if(tb) L.push(`📦 Дві подарункові коробки — у подарунок 💝\n   1) ${boxDims(boxById(tb.ba))} см: ${tb.a.map(x=>byId(x).name).join(', ')}\n   2) ${boxDims(boxById(tb.bb))} см: ${tb.b.map(x=>byId(x).name).join(', ')}`);
     else if(c.box.max&&state.items.length) L.push(state.noBox ? '📦 Без подарункової коробки' : `📦 Подарункова коробка ${c.box.w}×${c.box.d}×${c.box.h} см — ${c.boxPrice?fmt(c.boxPrice)+' грн':'у подарунок 💝'}`);
-    if(state.items.some(id=>LOGO_ITEMS.includes(id))) L.push(`🚘 Марка авто: ${state.noLogo?'без логотипу':state.logo==null?'не обрано':logoTitle(LOGOS[state.logo][0])}`);
-    if(state.plateText && state.items.some(id=>PLATE_REG[id])) L.push(`🔢 Номерний знак: ${state.plateText}`);
+    const P=[];
+    if(state.items.some(id=>LOGO_ITEMS.includes(id))) P.push(`🚘 Логотип — ${state.noLogo?'без логотипу':state.logo==null?'не обрано':logoTitle(LOGOS[state.logo][0])}`);
+    if(state.plateText && state.items.some(id=>PLATE_REG[id])) P.push(`🔢 Номерний знак — ${plateTitle()}`);
+    if(P.length) L.push('',...P); // порожній рядок між товарами/коробкою і логотипом
     return {L,c}; });
 }
 function summaryText(){
@@ -1695,7 +1699,7 @@ async function setImage(){
   let y=area.y+area.h+80; g.textAlign='left';
   const lines=state.items.map(id=>{const it=byId(id); return [it.name, it.price==null?'—':fmt(it.price)+' грн'];});
   if(state.items.some(id=>EMB[id]) && (state.logo!=null||state.noLogo)) lines.push(['Логотип', state.noLogo?'без логотипу':logoTitle(LOGOS[state.logo][0])]);
-  if(state.plateText && state.items.some(id=>PLATE_REG[id])) lines.push(['Номер', state.plateText]);
+  if(state.plateText && state.items.some(id=>PLATE_REG[id])) lines.push(['Номер', plateTitle()]);
   if(k.pdisc>0 && !k.multi) lines.push([state.promo===PROMO_BASE?'Знижка конструктора':'Промокод '+state.promo, '−'+fmt(k.pdisc)+' грн']);
   const lh=Math.min(40,(H-y-150)/Math.max(1,lines.length));
   g.font=`600 ${Math.min(28,lh*0.72)}px Manrope, sans-serif`;
