@@ -1287,11 +1287,13 @@ $('#resetCatalog').onclick=()=>{
 const plateTitle=()=>state.plateText+(state.plateFmt==='euc'?` (${state.plateCode||'SK'})`:'');
 function setSummary(i){
   return withSet(i,()=>{ const c=setCalc(); const L=[];
-    state.items.forEach(id=>{ const it=byId(id); const nm= id==='perfume' ? 'Автопарфум '+(PERFUMES.find(x=>x.id===state.perfume)||PERFUMES[0]).name : it.name;
-      L.push(`• ${nm}${it.price!=null?' — '+fmt(it.price)+' грн':''}`); });
+    const row=id=>{ const it=byId(id); const nm= id==='perfume' ? 'Автопарфум '+(PERFUMES.find(x=>x.id===state.perfume)||PERFUMES[0]).name : it.name;
+      return `• ${nm}${it.price!=null?' — '+fmt(it.price)+' грн':''}`; };
     const tb=twoBoxes();
-    if(tb) L.push(`📦 Дві подарункові коробки — у подарунок 💝\n   1) ${boxDims(boxById(tb.ba))} см: ${tb.a.map(x=>byId(x).name).join(', ')}\n   2) ${boxDims(boxById(tb.bb))} см: ${tb.b.map(x=>byId(x).name).join(', ')}`);
-    else if(c.box.max&&state.items.length) L.push(state.noBox ? '📦 Без подарункової коробки' : `📦 Подарункова коробка ${c.box.w}×${c.box.d}×${c.box.h} см — ${c.boxPrice?fmt(c.boxPrice)+' грн':'у подарунок 💝'}`);
+    // дві коробки: товари 1-ї коробки + її розмір, порожній рядок, товари 2-ї + її розмір
+    if(tb) [[tb.a,tb.ba],[tb.b,tb.bb]].forEach(([ids,bx],n)=>{ if(n) L.push(''); L.push(...ids.map(row), `📦 Подарункова коробка ${boxDims(boxById(bx))} см — у подарунок 💝`); });
+    else L.push(...state.items.map(row));
+    if(!tb&&c.box.max&&state.items.length) L.push(state.noBox ? '📦 Без подарункової коробки' : `📦 Подарункова коробка ${c.box.w}×${c.box.d}×${c.box.h} см — ${c.boxPrice?fmt(c.boxPrice)+' грн':'у подарунок 💝'}`);
     const P=[];
     if(state.items.some(id=>LOGO_ITEMS.includes(id))) P.push(`🚘 Логотип — ${state.noLogo?'без логотипу':state.logo==null?'не обрано':logoTitle(LOGOS[state.logo][0])}`);
     if(state.plateText && state.items.some(id=>PLATE_REG[id])) P.push(`🔢 Номерний знак — ${plateTitle()}`);
