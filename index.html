@@ -144,6 +144,7 @@ h1{font-family:Unbounded,sans-serif;font-size:18px;margin:0;letter-spacing:.02em
 textarea.copybox{width:100%;min-height:120px;margin-top:8px;background:#0f0f12;border:1px solid var(--line);border-radius:10px;color:var(--text);padding:8px;font-size:12.5px;display:none}
 
 /* MODAL */
+#stage,#miniStage{isolation:isolate} /* z-index товарів (за висотою) лишається всередині сцени — не перекриває вікна */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:40;padding:16px}
 .modal.on{display:flex}
 #pmodal{padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom))}
